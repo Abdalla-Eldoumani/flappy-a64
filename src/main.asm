@@ -63,16 +63,18 @@ MAIN_LOWER = 32
 MAIN_HEX_LETTER = 87
 // numbers in arguments and output lines are decimal, and a hex digit below ten is a digit too
 MAIN_DEC_BASE = 10
-// the lite profile outside the playground catches SIGTERM to give the terminal its palette back.
-// rt_sigaction is the one syscall here that the playground lacks, and only a terminal without
-// the playground's sign makes it. A sigaction is a handler, flags, a restorer and a mask of 8
-// bytes; the exit status is the one a shell gives a death by SIGTERM, 128 plus the signal.
+// a hangup, an interrupt or a kill gives the terminal back before the game goes. rt_sigaction is
+// the one syscall here that the playground lacks, and only a terminal without the playground's
+// sign makes it. A sigaction is a handler, flags, a restorer and a mask of 8 bytes; the exit
+// status is the one a shell gives a death by a signal, 128 plus the signal.
 MAIN_SYS_SIGACTION = 134
+MAIN_SIGHUP = 1
+MAIN_SIGINT = 2
 MAIN_SIGTERM = 15
+MAIN_SIG_IGN = 1
 MAIN_SIGSET_BYTES = 8
 MAIN_SIGACT_BYTES = 32
 MAIN_SIGNALLED = 128
-MAIN_TERM_STATUS = MAIN_SIGNALLED + MAIN_SIGTERM
 
         .section .rodata
 main_o_headless:    .asciz  "--headless"
@@ -1293,31 +1295,47 @@ main_small:
         mov     w0, 2
         bl      main_exit
 
-// main_onterm(): SIGTERM in the lite profile outside the playground: the terminal goes back as q
-// leaves it, its palette too, and the game exits; never returns
+// main_onsignal(w0 = signal): the terminal goes back as q leaves it, the lite profile's palette
+// too, and the game exits; never returns
+main_onsignal_alloc = -(16 + 8) & -16
         .balign 4
-main_onterm:
-        stp     fp, lr, [sp, -16]!
+main_onsignal:
+        stp     fp, lr, [sp, main_onsignal_alloc]!
         mov     fp, sp
+        str     x0, [sp, 16]
         bl      present_abort
-        mov     w0, MAIN_TERM_STATUS
+        ldr     x0, [sp, 16]
+        add     w0, w0, MAIN_SIGNALLED
         bl      main_exit
 
-// main_trap(): SIGTERM runs main_onterm. It needs no restorer, since it never returns, and no
-// flag or mask, since a signal is held back while its own handler runs: a second SIGTERM waits.
+// main_catch(x0 = signal): it runs main_onsignal, unless it was already ignored when the game
+// started, as nohup leaves SIGHUP. The handler needs no restorer, since it never returns, and no
+// flag or mask, since present_abort can start over: a second signal in the middle sends it all.
+main_catch_alloc = -(16 + 8) & -16
+main_catch_dealloc = 0 - main_catch_alloc
         .balign 4
-main_trap:
-        stp     fp, lr, [sp, -16]!
+main_catch:
+        stp     fp, lr, [sp, main_catch_alloc]!
         mov     fp, sp
+        str     x0, [sp, 16]
+        mov     x1, 0
+        ldr     x2, =main_sigact
+        mov     x3, MAIN_SIGSET_BYTES
+        mov     x8, MAIN_SYS_SIGACTION
+        svc     0
         ldr     x1, =main_sigact
-        ldr     x9, =main_onterm
+        ldr     x9, [x1]
+        cmp     x9, MAIN_SIG_IGN
+        b.eq    main_catch_done
+        ldr     x9, =main_onsignal
         str     x9, [x1]
-        mov     x0, MAIN_SIGTERM
+        ldr     x0, [sp, 16]
         mov     x2, 0
         mov     x3, MAIN_SIGSET_BYTES
         mov     x8, MAIN_SYS_SIGACTION
         svc     0
-        ldp     fp, lr, [sp], 16
+main_catch_done:
+        ldp     fp, lr, [sp], main_catch_dealloc
         ret
 
 // main_resize(): every 30 ticks, a new terminal size means a new layout and maybe a new scale
@@ -1433,12 +1451,15 @@ main_play_seed:
         ldr     x10, [x9]
         ldr     x9, =main_pace
         str     x10, [x9]
-        // --lite anywhere else: SIGTERM gives the palette back too
-        cbz     x10, main_play_start
         ldr     x9, =tty_nocc
         ldr     x9, [x9]
         cbnz    x9, main_play_start
-        bl      main_trap
+        mov     x0, MAIN_SIGHUP
+        bl      main_catch
+        mov     x0, MAIN_SIGINT
+        bl      main_catch
+        mov     x0, MAIN_SIGTERM
+        bl      main_catch
 main_play_start:
         bl      main_seed_sim
         bl      save_best_load
