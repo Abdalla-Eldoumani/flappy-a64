@@ -16,7 +16,7 @@ RUN := qemu-aarch64
 endif
 CFLAGS := -Wa,--fatal-warnings
 
-.PHONY: all bundle m4gate goldens physics bundlecheck encoder playground envelope smoke best harden soak frames test play clean
+.PHONY: all bundle m4gate goldens physics bundlecheck encoder playground envelope smoke best harden soak frames sent test play clean
 
 all: build/flappy
 
@@ -94,6 +94,12 @@ soak: build/flappy
 # named moments as PNGs and one contact sheet, build/frames/sheet.png
 frames: build/flappy
 	cd build && bash ../tests/frames.sh $(RUN)
+
+# one frame of play as it looks, and again with every cell it did not send dimmed: build/sent.png
+sent: build/flappy tests/node_modules
+	cd build && $(RUN) ./flappy --render-out --ticks 440 --autopilot --seed 7 --size 144x128 > sent.out
+	cd build && node ../tests/sent.mjs sent.out render.idx 440 144 128 sent.ppm
+	cd build && pnmscale 2 sent.ppm | pnmtopng > sent.png
 
 test: m4gate goldens physics bundlecheck encoder playground smoke best harden
 
