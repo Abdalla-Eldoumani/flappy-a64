@@ -124,7 +124,7 @@ cap palette harden-stall-lite.out || fail "the frame after the cut does not open
 report "lite, stalled terminal: a frame cut, then CAN, ESC[0m, every slot in one OSC 4 and a full repaint, clean end"
 
 # the terminal closes: with SIGHUP ignored, the next write returns EIO and the game exits 0
-# without a word; with SIGHUP as it comes, the signal ends it first
+# without a word; with SIGHUP as it comes, the write that gives the terminal back does the same
 r=$(run eio --size 48x43 --deadline 20 --close 2.0 -- \
   sh -c 'trap "" HUP; exec "$@"' sh "${RUNNER[@]}" ./flappy --autopilot --seed 3)
 s=$(status "$r")
@@ -138,8 +138,16 @@ s=$(status "$r")
 report "lite, terminal closed with SIGHUP ignored: EIO, status 0"
 r=$(run hup --size 48x43 --deadline 20 --close 2.0 -- "${RUNNER[@]}" ./flappy --autopilot --seed 3)
 s=$(status "$r")
-[ "$s" = -1 ] || fail "status $s"
-report "terminal closed: SIGHUP ends it, status -1"
+[ "$s" = 0 ] || fail "status $s"
+report "terminal closed: SIGHUP, then EIO, status 0"
+# a hangup that was ignored when the game started, as nohup leaves it, changes nothing
+r=$(run nohup --size 48x43 --deadline 20 --kill 2.0:HUP --key 4.0:71 -- \
+  sh -c 'trap "" HUP; exec "$@"' sh "${RUNNER[@]}" ./flappy --autopilot --seed 3)
+s=$(status "$r")
+[ "$s" = 0 ] || fail "status $s"
+cap ends harden-nohup.out || fail "no restore at the end"
+cap after harden-nohup.out "$(keyat "$r" 4.0)" || fail "quit before the q"
+report "SIGHUP ignored from the start: the game goes on until q"
 
 # a closed pipe: SIGPIPE ends the game with 141. The cut comes in the first frame, long before a
 # run ends, so the best score check only shows that starting and drawing leave the file alone.
