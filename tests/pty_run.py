@@ -8,8 +8,8 @@
     --resize T:CxR      change the window size at T seconds; repeatable
     --cc-off            every control character set to 0 (switched off) before exec, as the
                         playground's TCGETS reports them
-    --kill T            send SIGTERM to the child's process group at T seconds, so a program
-                        that a wrapper shell runs gets it too
+    --kill T[:SIG]      send a signal (default TERM) to the child's process group at T seconds,
+                        so a program that a wrapper shell runs gets it too
     --close T           close the master at T seconds, as closing the window does, then wait
                         for the child until the deadline
     --stall T:S         read nothing for S seconds from T; repeatable
@@ -44,7 +44,8 @@ def parse(argv):
             t, s = v.split(":"); c, r = s.lower().split("x")
             o["events"].append((float(t), "resize", (int(c), int(r))))
         elif a == "--kill":
-            o["kill"] = float(v)
+            t, _, name = v.partition(":")
+            o["kill"] = (float(t), signal.Signals["SIG" + (name or "TERM")])
         elif a == "--close":
             o["close"] = float(v)
         elif a == "--stall":
@@ -86,8 +87,8 @@ def main():
             else:
                 winsize(fd, *v)
         # pty.fork made the child a session leader, so its group is its pid
-        if o["kill"] is not None and not killed and now >= o["kill"] and status is None:
-            os.killpg(pid, signal.SIGTERM); killed = True
+        if o["kill"] is not None and not killed and now >= o["kill"][0] and status is None:
+            os.killpg(pid, o["kill"][1]); killed = True
         if o["close"] is not None and now >= o["close"]:
             os.close(fd)
             fired.append(f"close {o['close']} {len(cap)}")
