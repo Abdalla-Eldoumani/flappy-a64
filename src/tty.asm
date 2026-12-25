@@ -183,7 +183,7 @@ tty_close:
         mov     x1, F_SETFL
         mov     x8, SYS_FCNTL
         svc     0
-        // cleared only after both calls, so a SIGTERM in here runs them again from the handler,
+        // cleared only after both calls, so a signal in here runs them again from the handler,
         // which sets the same saved termios and flags a second time
         ldr     x9, =tty_ok
         str     xzr, [x9]
