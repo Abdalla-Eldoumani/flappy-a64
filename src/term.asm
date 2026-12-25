@@ -1556,7 +1556,7 @@ term_close_seq:
         bl      term_put
 term_close_flush:
         bl      term_flush
-        // cleared only once the restore is out, so a SIGTERM in here lets present_abort send it
+        // cleared only once the restore is out, so a signal in here lets present_abort send it
         // whole; a copy already out does no harm, as each sequence sets a mode to a fixed value
         // and a second ?1049l puts the cursor back on the spot the first one did
         ldr     x9, =term_opened
