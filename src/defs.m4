@@ -28,15 +28,13 @@
 define(fp, x29)
 define(lr, x30)
 
-// syscalls (the twelve the playground implements)
+// syscalls: the playground has all ten
 SYS_FCNTL = 25
 SYS_IOCTL = 29
 SYS_OPENAT = 56
 SYS_CLOSE = 57
-SYS_LSEEK = 62
 SYS_READ = 63
 SYS_WRITE = 64
-SYS_EXIT = 93
 SYS_EXIT_GROUP = 94
 SYS_NANOSLEEP = 101
 SYS_CLOCK_GETTIME = 113
