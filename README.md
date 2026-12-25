@@ -6,10 +6,17 @@ the pipes, the city, the font and the medals for this.
 
 ![The title, mid flight, and game over with a platinum medal](docs/screens.png)
 
+[Play it in your browser](https://aarch64-playground.com/playground?example=flappy). Press run,
+then space. It runs in an ARM emulator I wrote, one instruction at a time. If you already had a
+program open there, it moves to the recent menu.
+
 It draws with half blocks and 24-bit colour at up to 60 frames a second. Each terminal cell
 holds two pixels, and each frame sends only the cells that changed since the one before.
 
 ## Run it
+
+The window has to be at least 36 columns by 32 rows. In Windows Terminal, press Ctrl and minus
+until the game appears.
 
 On Windows, inside WSL (Ubuntu or Debian):
 
@@ -44,7 +51,7 @@ The game is 144 by 256 pixels. At full size, s = 1, it needs a terminal 144 colu
 128 rows tall. A smaller window gets a smaller picture: s = 2 needs 72 by 64, s = 3 48 by 43,
 and s = 4 36 by 32. Below that, the game shows the size it has and the size it needs, and
 waits. At any s above 1 the title says ZOOM OUT, except at s = 3 in the lite profile, which
-never draws larger (below).
+never draws larger.
 
 In Windows Terminal:
 
@@ -72,67 +79,51 @@ current background colour, writing them as spaces is shorter than moving the cur
 does that. Synchronized output wraps each frame, so a terminal that supports it never shows
 half of one. A frame where nothing changed writes nothing.
 
+![A frame of play, and the same frame with everything but the pipe edges, the bird and the grass stripes dimmed](docs/sent.png)
+
+One frame of play. On the right, the bright cells are the ones the game sent for it, 1,384 of
+18,432. `make sent` draws this from the game's own output.
+
 **Pacing.** Ticks run at exactly 60 a second from the monotonic clock. Two periods of
 16,666,667 ns and one of 16,666,666 make 50 ms for every three ticks. A game that falls behind
 runs up to five ticks to catch up and drops the rest.
 
-Numbers from the autopilot, seed 7, 3,600 ticks, with more in
-[docs/PERFORMANCE.md](docs/PERFORMANCE.md):
-
-- At s = 1 the game writes 16.6 KB per frame on average. Three quarters of that is colour codes.
-- A frame takes 24 microseconds on a native aarch64 Linux server.
+Over a minute of autopilot at s = 1 the game writes 16.6 KB a frame on average, and three
+quarters of that is colour codes.
 
 The program calls no library functions, has no heap, keeps every section under 1 MiB, and
-uses twelve system calls, all of which the AArch64 Playground has. A thirteenth,
-rt_sigaction, runs only for `--lite` outside the playground (below).
+uses ten system calls, all of which the AArch64 Playground has. An eleventh, rt_sigaction, runs
+everywhere else. It's there so that a kill or a hangup gives the terminal back as q does.
 
 ## In the AArch64 Playground
 
-`make bundle` writes the whole program as one file, `dist/flappy-bundle.asm`, which the
-AArch64 Playground loads and runs in its terminal pane. With nothing typed, the game takes a
-lite profile there. It tells the playground from a real terminal by the control characters the
-terminal reports: the playground reports none at all, and a real terminal has Ctrl-C, Ctrl-D
-and the others set.
+The playground's flappy example is this same program. `make bundle` writes it as one file,
+`dist/flappy-bundle.asm`, that you can also paste in yourself.
 
-The lite profile changes only what goes to the terminal. The game still runs 60 ticks a
-second.
+A program there can print 4 MiB, plus 100,000 bytes for every second it sleeps. In 24-bit
+colour the game would write more than that, so in the playground it takes a lite profile, which
+still runs 60 ticks a second:
 
 - It draws a frame every second tick.
-- The game's 64 colour slots are palette indexes 16 to 79, set once with OSC 4. Day and night,
-  the bird's colours, the fades and the flash change the palette with a short OSC 4 update,
-  and no cell is sent again.
-- OSC 104 gives the terminal its own palette back when the game ends with q, Esc or Ctrl-C,
-  and when the too-small notice replaces the picture. When the picture returns, the game's
-  palette goes out again first.
-- The picture is never larger than s = 3. In the playground, s = 2 and s = 1 need more steps a
-  second than its refill of 1,000,000 and were stopped after 17.2 and 4.8 seconds, so a bigger
-  pane shows the s = 3 picture in its middle. The title says ZOOM OUT only at s = 4, the one
-  scale where zooming out still makes the picture bigger.
+- The game's 64 colours are palette indexes 16 to 79, set once with OSC 4. Day and night, the
+  bird's colours, the fades and the flash change the palette, and no cell is sent again.
+- The picture is never larger than s = 3, because the bigger ones take more steps a second than
+  the playground gives back. A bigger pane shows it in the middle.
 
-The reason is the playground's output budget. A program there starts with 4 MiB of output and
-earns back 100,000 bytes for each second it sleeps, up to another 4 MiB in all. In 24-bit
-colour at s = 3 the game wrote 118,315 bytes a second, and the playground stopped it after
-68.9 seconds. At 48x43 the lite profile writes about 72,800 bytes a second, and no second goes
-over 89,494; at 144x128, with the same s = 3 picture in the middle, about 73,300 and 90,122.
-Both stay under the refill. [docs/PERFORMANCE.md](docs/PERFORMANCE.md) has the measurements.
+That comes to about 78,000 bytes a second, and `make envelope` ran it for fifteen minutes of game
+time without reaching a limit. [docs/PERFORMANCE.md](docs/PERFORMANCE.md) has the measurements.
 
-In today's playground:
-
-- The game still stops after 102 seconds. A sleep's refund counts against the 4 MiB cap on
-  refunds even when the budget is already full and gains nothing from it, so the refunds are
-  used up after about 42 seconds, and the starting 4 MiB about a minute later.
-- The playground does not report the pane's size, so with nothing typed the game guesses
-  80x24, which fits no scale, and shows the too-small notice. Type a size no larger than the
-  pane as the program's arguments, such as `--size 48x43` for s = 3; the game keeps that
-  size. A playground that reports the size needs nothing typed: the game uses it and follows
-  every resize.
-- When the playground stops the game itself, with its stop button or one of its limits, nothing
-  sends OSC 104, and the pane keeps the game's colours in indexes 16 to 79.
+The game knows the playground by the control characters its terminal reports, which is none at
+all. A real terminal has Ctrl-C, Ctrl-D and the others set.
 
 `--lite` turns the same profile on in any terminal. The terminal has to understand OSC 4 and
 OSC 104, or the colours come out wrong. On the way out, OSC 104 sets every palette index back
-to the terminal's default, colours you set yourself included. Outside the playground, `--lite`
-also catches SIGTERM, so a kill gives the terminal and its palette back as q does.
+to the terminal's default, colours you set yourself included.
+
+## What's missing
+
+There's no sound. `kill -9` can't be caught, so after one the terminal stays in game mode until
+you type `reset`. I haven't looked at `--lite` in Windows Terminal yet.
 
 ## Build and test
 
@@ -147,8 +138,9 @@ also catches SIGTERM, so a kill gives the terminal and its palette back as q doe
     the frame it should show: in 24-bit colour at s = 1 and s = 3, and in the lite profile's
     palette indexes at s = 3 and s = 4, through fades, a death and a medal.
   - smoke: the game plays on a pseudo-terminal with every flap key, pause, a resize, a window
-    too small, quit, Ctrl-C and a kill. With `--lite`, q, Esc, Ctrl-C, the too-small notice
-    and SIGTERM must each give the palette back with OSC 104. A terminal with no control
+    too small, quit, Ctrl-C and a kill. SIGTERM, SIGHUP and SIGINT must each give the terminal
+    back as q does. With `--lite`, every way out and the too-small notice must also give the
+    palette back with OSC 104. A terminal with no control
     characters, like the playground's, must get the lite profile at the size it reports, no
     larger than s = 3, and follow a resize; a normal one must get 24-bit colour, a frame every
     tick and s = 1 at 144x128, unless `--lite` is given.
@@ -157,7 +149,8 @@ also catches SIGTERM, so a kill gives the terminal and its palette back as q doe
     sizes far too small and too large, a best score file that cannot be written, and a
     folder for frame dumps too long for the file path. The stalled and the closed terminal
     run again in the lite profile, where the frame after a cut sends the whole palette first.
-- `make frames` renders named moments to PNGs and a contact sheet. It needs netpbm.
+- `make frames` renders named moments to PNGs and a contact sheet, and `make sent` draws the
+  picture under The diff. Both need netpbm.
 - `make soak` plays on the autopilot for ten minutes. `make envelope` measures what a session
   costs in the playground.
 - `make playground`, part of `make test`, and `make envelope` run the bundle in the AArch64
