@@ -5,7 +5,7 @@
 //   .bss    main  display buffers 2 x 36864                     73728
 //                 flap list 4096 x 4, dump list 1024 x 4        20480
 //                 line, path, settings, debug text, bench        1248
-//                 sigaction for SIGTERM                            32
+//                 sigaction for the signals main catches           32
 //           gfx   logical scratch 240 x 256                     61440
 //                 static background                             36864
 //                 rotated bird, 69 boxes of 24 x 24             39744
