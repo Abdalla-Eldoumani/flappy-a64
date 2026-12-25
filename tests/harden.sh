@@ -151,8 +151,9 @@ report "SIGHUP ignored from the start: the game goes on until q"
 
 # a closed pipe: SIGPIPE ends the game with 141. The cut comes in the first frame, long before a
 # run ends, so the best score check only shows that starting and drawing leave the file alone.
+# GitHub's runner starts everything with SIGPIPE ignored, so env puts the normal ending back.
 echo 5 > .flappy_best
-timeout 60 "${RUNNER[@]}" ./flappy --render-out --ticks 600 --autopilot --seed 7 --size 144x128 | head -c 1000 > /dev/null
+env --default-signal=PIPE timeout 60 "${RUNNER[@]}" ./flappy --render-out --ticks 600 --autopilot --seed 7 --size 144x128 | head -c 1000 > /dev/null
 s=${PIPESTATUS[0]}
 [ "$s" = 141 ] || fail "status $s"
 [ "$(cat .flappy_best)" = 5 ] || fail "best score file changed"
