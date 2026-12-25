@@ -27,7 +27,7 @@ session() {
   shift
   timeout --foreground 60 python3 "$here/pty_run.py" --out "smoke-$name.out" "${opts[@]}" -- \
     sh -c 'f="import fcntl, os; print(fcntl.fcntl(0, fcntl.F_GETFL) & os.O_NONBLOCK)"
-      trap : TERM
+      trap : HUP INT TERM
       { stty -g; python3 -c "$f"; } > "smoke-$0.before"; "$@"; echo "EXIT=$?"
       { stty -g; python3 -c "$f"; } > "smoke-$0.after"' \
     "$name" "${RUNNER[@]}" ./flappy "$@" > "smoke-$name.status"
@@ -308,18 +308,23 @@ EOF
   else echo "FAIL $n"; bad=1; fi
 done
 
-# SIGTERM in --lite gives the terminal back as q does, the palette too, and the game exits 143, as
-# a shell reports a death by SIGTERM
-session lite-term --size 48x43 --deadline 30 --key 1.0:20 --kill 3.0 -- --lite --seed 3
-verify lite-term 143 "$unpal"
+# a kill, a hangup and an interrupt give the terminal back as q does, --lite's palette too, and
+# the game exits with 128 plus the signal, as a shell reports a death by it
+for s in TERM:143 HUP:129 INT:130; do
+  n=${s%%:*}
+  session "sig-$n" --deadline 30 --key 1.0:20 --kill "3.0:$n" -- --seed 3
+  verify "sig-$n" "${s#*:}" ""
+  session "lite-sig-$n" --size 48x43 --deadline 30 --key 1.0:20 --kill "3.0:$n" -- --lite --seed 3
+  verify "lite-sig-$n" "${s#*:}" "$unpal"
+done
 
-# a kill leaves no chance to restore; the next session must still start and quit cleanly
-timeout --foreground 60 python3 "$here/pty_run.py" --out smoke-kill.out --deadline 20 --kill 2.0 \
-  --key 1.0:20 -- "${RUNNER[@]}" ./flappy --seed 3 > smoke-kill.status
-if grep -q "^status -15$" smoke-kill.status; then echo "PASS kill (status -15)"
+# SIGKILL leaves no chance to restore; the next session must still start and quit cleanly
+timeout --foreground 60 python3 "$here/pty_run.py" --out smoke-kill.out --deadline 20 \
+  --kill 2.0:KILL --key 1.0:20 -- "${RUNNER[@]}" ./flappy --seed 3 > smoke-kill.status
+if grep -q "^status -9$" smoke-kill.status; then echo "PASS kill (status -9)"
 else echo "FAIL kill: $(cat smoke-kill.status)"; bad=1; fi
-# with the playground's sign the lite profile installs no handler, as in the playground, where
-# rt_sigaction would stop the game, so SIGTERM ends it as it ends the full profile
+# with the playground's sign the game installs no handler, since rt_sigaction would stop it
+# there, so SIGTERM ends it on the spot
 timeout --foreground 60 python3 "$here/pty_run.py" --out smoke-cckill.out --cc-off --deadline 20 \
   --kill 2.0 --key 1.0:20 -- "${RUNNER[@]}" ./flappy --seed 3 > smoke-cckill.status
 if grep -q "^status -15$" smoke-cckill.status && grep -qaF "$(printf '\033]4;')" smoke-cckill.out; then
