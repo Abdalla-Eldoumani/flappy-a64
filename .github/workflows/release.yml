@@ -1,0 +1,44 @@
+name: release
+
+# A pushed version tag gets the game and its one-file source attached to its release. Started by
+# hand from a branch, this does everything except attach them.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux-arm64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y make m4 gcc-aarch64-linux-gnu libc6-dev-arm64-cross qemu-user
+      - run: make test
+      - name: Play the file people will download for two seconds, then press q
+        run: |
+          cp build/flappy dist/flappy-linux-arm64
+          cd dist
+          python3 ../tests/pty_run.py --out "$RUNNER_TEMP/screen" --key 1:20 --key 2:71 -- \
+            qemu-aarch64 ./flappy-linux-arm64 | tee "$RUNNER_TEMP/result"
+          grep -x 'status 0' "$RUNNER_TEMP/result"
+      - name: Attach it to the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum flappy-linux-arm64 flappy-bundle.asm > SHA256SUMS.txt
+          gh release view "$GITHUB_REF_NAME" ||
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "flappy-a64 $GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" flappy-linux-arm64 flappy-bundle.asm SHA256SUMS.txt --clobber
