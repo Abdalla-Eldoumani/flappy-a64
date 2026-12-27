@@ -30,8 +30,15 @@ make play
 `make play` builds a static aarch64 binary and runs it with `qemu-aarch64`. On an aarch64
 Linux machine the same `make play` builds with the native `gcc` and runs the program directly.
 
-The release carries the static binary, `flappy-linux-arm64`. An aarch64 Linux machine runs it
-as it is. Anywhere else, run it as `qemu-aarch64 ./flappy-linux-arm64`.
+If you don't want to build it, download
+[flappy-linux-arm64](https://github.com/Abdalla-Eldoumani/flappy-a64/releases/latest/download/flappy-linux-arm64)
+from the latest release. It needs no libraries.
+
+```
+chmod +x flappy-linux-arm64
+./flappy-linux-arm64                 # on a 64-bit Raspberry Pi, or any aarch64 Linux
+qemu-aarch64 ./flappy-linux-arm64    # on a PC with Linux or WSL, after sudo apt install qemu-user
+```
 
 ## Controls
 
